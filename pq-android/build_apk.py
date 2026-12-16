@@ -10,21 +10,26 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, 'app')
-OUT = r'C:\pqport\build\apk'
+WINDOWS = os.name == 'nt'
+EXE = '.exe' if WINDOWS else ''
+BAT = '.bat' if WINDOWS else ''
+# where the builds go, and Zig and the keystore are
+ROOT = os.environ.get('PQ_ROOT', r'C:\pqport')
+OUT = os.path.join(ROOT, 'build', 'apk')
 SDK = os.environ.get('ANDROID_HOME', r'C:\Users\brand\AppData\Local\Android\Sdk')
 NDK = os.path.join(SDK, 'ndk', '27.2.12479018')
 TOOLS = os.path.join(SDK, 'build-tools', '35.0.1')
 PLATFORM = os.path.join(SDK, 'platforms', 'android-35', 'android.jar')
-JDK = r'C:\Program Files\Android\Android Studio\jbr'
-TARGET = r'C:\pqport\target\android'
+JDK = r'C:\Program Files\Android\Android Studio\jbr' if WINDOWS else os.environ['JAVA_HOME']
+TARGET = os.path.join(ROOT, 'target', 'android')
 # the launcher's RAR extraction, a library of its own
-UNRAR = r'C:\pqport\src\pq-unrar'
-UNRAR_TARGET = r'C:\pqport\target\unrar'
-CARGO = os.path.join(os.environ['USERPROFILE'], '.cargo', 'bin', 'cargo.exe')
-STRIP = os.path.join(NDK, 'toolchains', 'llvm', 'prebuilt', 'windows-x86_64', 'bin', 'llvm-strip.exe')
-KEYSTORE = r'C:\pqport\build\personaq-debug.keystore'
+UNRAR = os.path.normpath(os.path.join(HERE, '..', 'pq-unrar'))
+UNRAR_TARGET = os.path.join(ROOT, 'target', 'unrar')
+CARGO = os.path.join(os.environ['USERPROFILE'], '.cargo', 'bin', 'cargo.exe') if WINDOWS else 'cargo'
+STRIP = os.path.join(NDK, 'toolchains', 'llvm', 'prebuilt', 'windows-x86_64' if WINDOWS else 'linux-x86_64', 'bin', 'llvm-strip' + EXE)
+KEYSTORE = os.path.join(ROOT, 'build', 'personaq-debug.keystore')
 # Zig for the phone: zig-aarch64-linux-0.17.0 (sha256 9e8d1166...) unpacked here, and zig-lib.zip
-ZIG = r'C:\pqport\build\zig-android'
+ZIG = os.path.join(ROOT, 'build', 'zig-android')
 
 
 def run(*args, **kwargs):
@@ -50,11 +55,11 @@ def main():
 
     # resources and the manifest
     flat = os.path.join(OUT, 'res', 'res.zip')
-    run(os.path.join(TOOLS, 'aapt2.exe'), 'compile', '--dir', os.path.join(APP, 'res'), '-o', flat)
+    run(os.path.join(TOOLS, 'aapt2' + EXE), 'compile', '--dir', os.path.join(APP, 'res'), '-o', flat)
     base = os.path.join(OUT, 'base.apk')
     # --debuggable: for run-as and simpleperf while measuring on a phone, never for players
     debug = ['--debug-mode'] if '--debuggable' in sys.argv else []
-    run(os.path.join(TOOLS, 'aapt2.exe'), 'link', '-I', PLATFORM, '--manifest', os.path.join(APP, 'AndroidManifest.xml'),
+    run(os.path.join(TOOLS, 'aapt2' + EXE), 'link', '-I', PLATFORM, '--manifest', os.path.join(APP, 'AndroidManifest.xml'),
         '--java', os.path.join(OUT, 'gen'), '--min-sdk-version', '26', '--target-sdk-version', '34', *debug, '-o', base, flat)
 
     # the Java side
@@ -63,11 +68,11 @@ def main():
         sources += [os.path.join(root, f) for f in files if f.endswith('.java')]
     for root, _, files in os.walk(os.path.join(OUT, 'gen')):
         sources += [os.path.join(root, f) for f in files if f.endswith('.java')]
-    run(os.path.join(JDK, 'bin', 'javac.exe'), '--release', '11', '-classpath', PLATFORM, '-d', os.path.join(OUT, 'classes'), *sources, env=env)
+    run(os.path.join(JDK, 'bin', 'javac' + EXE), '--release', '11', '-classpath', PLATFORM, '-d', os.path.join(OUT, 'classes'), *sources, env=env)
     classes = []
     for root, _, files in os.walk(os.path.join(OUT, 'classes')):
         classes += [os.path.join(root, f) for f in files if f.endswith('.class')]
-    run(os.path.join(TOOLS, 'd8.bat'), '--release', '--min-api', '26', '--lib', PLATFORM, '--output', os.path.join(OUT, 'dex'), *classes, env=env, shell=False)
+    run(os.path.join(TOOLS, 'd8' + BAT), '--release', '--min-api', '26', '--lib', PLATFORM, '--output', os.path.join(OUT, 'dex'), *classes, env=env, shell=False)
 
     # everything in one zip
     unaligned = os.path.join(OUT, 'unaligned.apk')
@@ -81,15 +86,15 @@ def main():
         apk.write(os.path.join(ZIG, 'zig-aarch64-linux-0.17.0', 'zig'), 'lib/arm64-v8a/libzig.so')
         apk.write(os.path.join(ZIG, 'zig-lib.zip'), 'assets/zig-lib.zip', compress_type=zipfile.ZIP_STORED)
     aligned = os.path.join(OUT, 'aligned.apk')
-    run(os.path.join(TOOLS, 'zipalign.exe'), '-f', '-p', '4', unaligned, aligned)
+    run(os.path.join(TOOLS, 'zipalign' + EXE), '-f', '-p', '4', unaligned, aligned)
 
     if not os.path.exists(KEYSTORE):
-        run(os.path.join(JDK, 'bin', 'keytool.exe'), '-genkeypair', '-keystore', KEYSTORE, '-storepass', 'android', '-keypass', 'android',
+        run(os.path.join(JDK, 'bin', 'keytool' + EXE), '-genkeypair', '-keystore', KEYSTORE, '-storepass', 'android', '-keypass', 'android',
             '-alias', 'personaq', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=PersonaQ Port,O=Personal,C=MX')
-    final = r'C:\pqport\build\PersonaQ.apk'
-    run(os.path.join(TOOLS, 'apksigner.bat'), 'sign', '--ks', KEYSTORE, '--ks-pass', 'pass:android', '--key-pass', 'pass:android',
+    final = os.path.join(ROOT, 'build', 'PersonaQ.apk')
+    run(os.path.join(TOOLS, 'apksigner' + BAT), 'sign', '--ks', KEYSTORE, '--ks-pass', 'pass:android', '--key-pass', 'pass:android',
         '--ks-key-alias', 'personaq', '--out', final, aligned, env=env)
-    run(os.path.join(TOOLS, 'apksigner.bat'), 'verify', final, env=env)
+    run(os.path.join(TOOLS, 'apksigner' + BAT), 'verify', final, env=env)
     print('APK:', final, '%.1f MB' % (os.path.getsize(final) / 1e6))
 
 

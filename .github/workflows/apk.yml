@@ -1,0 +1,55 @@
+name: APK
+
+on:
+  push:
+    branches: [fix/reinicio-del-juego]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PQ_ROOT: /home/runner/pqport
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;27.2.12479018" "build-tools;35.0.1" "platforms;android-35" > /dev/null
+
+      - name: Rust
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Zig for the phone
+        run: |
+          mkdir -p "$PQ_ROOT/build/zig-android"
+          curl -fsSL -o zig.tar.xz https://ziglang.org/download/0.17.0/zig-aarch64-linux-0.17.0.tar.xz
+          echo "9e8d11661d4ae3bd57702a3832781e23ad151dde5798e16a5ccd503f65234ff8  zig.tar.xz" | sha256sum -c
+          tar -xJf zig.tar.xz -C "$PQ_ROOT/build/zig-android"
+          python3 tools/make_zig_lib.py "$PQ_ROOT/build/zig-android"
+
+      # the same debug key from one build to the next, so an APK installs over the last
+      - uses: actions/cache@v4
+        with:
+          path: /home/runner/pqport/build/personaq-debug.keystore
+          key: personaq-debug-keystore
+
+      - name: Build
+        run: python3 pq-android/build_apk.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PersonaQ-apk
+          path: /home/runner/pqport/build/PersonaQ.apk
