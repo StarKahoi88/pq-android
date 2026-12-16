@@ -254,8 +254,9 @@ fn launch(options: cli::Options, linked: Option<Linked>, platform: Option<Platfo
         EventLoop::new().expect("create an event loop")
     };
     event_loop.set_control_flow(ControlFlow::Poll);
-    if let Err(error) = event_loop.run_app(&mut app) {
-        eprintln!("zakuro: {error}");
+    match event_loop.run_app(&mut app) {
+        Ok(()) => log::info!("the event loop ended"),
+        Err(error) => log::error!("the event loop failed: {error}"),
     }
 }
 
@@ -701,7 +702,7 @@ impl ApplicationHandler for App {
                 self.start();
             }
             Err(error) => {
-                eprintln!("zakuro: could not start the {renderer:?} backend: {error}");
+                log::error!("could not start the {renderer:?} backend: {error}");
                 event_loop.exit();
             }
         }

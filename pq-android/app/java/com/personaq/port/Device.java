@@ -160,7 +160,8 @@ final class Device {
     }
 
     static SharedPreferences prefs(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // read again when the other process, the game's, has written them
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS);
     }
 
     /**

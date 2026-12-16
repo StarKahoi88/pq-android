@@ -59,6 +59,12 @@ public class GameActivity extends NativeActivity {
         handler.removeCallbacks(alive);
         // a game that ended as it should
         Device.prefs(this).edit().remove(Device.STARTED).commit();
+        android.util.Log.i("PersonaQ", "game activity destroyed, finishing " + isFinishing());
+        // the native side can make its event loop only once in a process
+        // (winit's RecreationAttempt), so the next game needs a new one. the
+        // game has a process of its own, the launcher stays up. before super,
+        // which waits for the native thread and hangs if that still runs
+        android.os.Process.killProcess(android.os.Process.myPid());
         super.onDestroy();
     }
 

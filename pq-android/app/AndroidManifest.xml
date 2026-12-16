@@ -50,6 +50,7 @@
 
         <activity
             android:name=".GameActivity"
+            android:process=":game"
             android:exported="false"
             android:launchMode="singleTask"
             android:screenOrientation="fullUser"
